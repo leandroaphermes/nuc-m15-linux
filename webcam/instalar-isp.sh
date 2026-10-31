@@ -58,19 +58,7 @@ ls -la /dev/video90
 echo "==> 5/6 Servico de usuario ipu6-webcam (ISP -> /dev/video90)"
 install -d /usr/local/lib/systemd/user
 install -m 755 ipu6-webcam-start /usr/local/bin/ipu6-webcam-start
-cat > /usr/local/lib/systemd/user/ipu6-webcam.service <<'S'
-[Unit]
-Description=Intel IPU6 ISP webcam bridge (icamerasrc -> /dev/video90)
-After=pipewire.service
-
-[Service]
-ExecStart=/usr/local/bin/ipu6-webcam-start
-Restart=on-failure
-RestartSec=3
-
-[Install]
-WantedBy=default.target
-S
+install -m 644 ipu6-webcam.service /usr/local/lib/systemd/user/ipu6-webcam.service
 
 echo "==> 6/6 WirePlumber: esconder a camera libcamera (RGB-IR sem ISP) para nao concorrer com o ISP"
 HOME_U=$(getent passwd "$U" | cut -d: -f6)

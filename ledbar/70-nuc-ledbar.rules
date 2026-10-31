@@ -1,0 +1,2 @@
+# Barra de LED do Intel NUC M15 (ITE 8291): acesso ao hidraw para o usuario logado (uaccess) e grupo plugdev
+KERNEL=="hidraw*", SUBSYSTEMS=="usb", ATTRS{idVendor}=="048d", ATTRS{idProduct}=="6007", TAG+="uaccess", GROUP="plugdev", MODE="0660"

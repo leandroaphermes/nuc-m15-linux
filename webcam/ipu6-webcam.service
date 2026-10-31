@@ -1,0 +1,13 @@
+[Unit]
+Description=Intel IPU6 ISP webcam bridge (icamerasrc -> /dev/video90 + no PipeWire "IPU6 ISP Camera")
+# a ponte publica um no PipeWire: se o PipeWire reiniciar, a ponte precisa reiniciar junto
+After=pipewire.service graphical-session.target
+PartOf=pipewire.service
+
+[Service]
+ExecStart=/usr/local/bin/ipu6-webcam-start
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=default.target

@@ -1,0 +1,93 @@
+# varredura 2026-10-31 13:42 cor=1 (vermelho) brilho=50 velocidade=5
+0x01	nada
+0x02	y
+0x03	y
+0x04	nada
+0x05	y
+0x06	y
+0x07	y
+0x08	y
+0x09	nada
+0x0a	y
+0x0b	nada
+0x0c	y
+0x0d	y
+0x0e	y
+0x0f	y
+0x10	y
+0x11	y
+0x12	nada
+0x13	nada
+0x14	nada
+0x15	nada
+0x16	nada
+0x17	nada
+0x18	nada
+0x19	nada
+0x1a	nada
+0x1b	nada
+0x1c	nada
+0x1d	nada
+0x1e	nada
+0x1f	nada
+# varredura 2026-10-31 13:44 cor=1 (vermelho) brilho=50 velocidade=5
+0x02	branco no meio e azul nas extremidades
+0x03	o mesmo anterior
+0x05	branco no centro e expandindo para extremidade que estava em azul
+0x06	azul pulsando no branco
+0x07	vermelho fixo
+0x08	o mesmo anterior
+0x0a	ação de pensar da alexa. piscando de processamento
+0x0c	verde fixo por segundos e depois apaga
+0x0d	verde pulsante como ligado e desligado
+0x0e	desligado
+0x0f	azul em 3 pontos piscantes sem repetir efeito
+0x10	o mesmo anterior
+0x11	o mesmo efeito anterior com cor vermelho
+0x33	desliado
+# teste cor fixa 2026-10-31 13:48
+A	vermelho
+B	vermelho fraco
+C	vermelho forte
+D	vermelho 50%
+E	apenas vermelho
+F	apenas vermelho
+G	o mesmo do anteriores
+H	desligado
+# busca comando de cor 2026-10-31 13:55 (esperado VERDE)
+1	vermelho
+2	vermelho
+3	vermelho
+4	vermelho
+5	vermelho
+6	vermelho
+7	vermelho
+8	vermelho
+9	vermelho
+# busca cor 2 2026-10-31 14:06 getters antes: 92=92 00 00 08 00 00 00 00 94=94 00 01 00 ff 00 00 00
+11 00 01 R G B	não	92=92 00 00 08 00 00 00 00	94=94 00 01 00 ff 00 00 00
+11 R G B	não	92=92 00 00 08 00 00 00 00	94=94 00 01 00 ff 00 00 00
+12 00 01 R G B	não	92=92 00 00 08 00 00 00 00	94=94 00 01 00 ff 00 00 00
+12 R G B	desligado	92=92 00 00 08 00 00 00 00	94=94 00 01 00 ff 00 00 00
+13 00 01 R G B	desligado	92=92 00 00 08 00 00 00 00	94=94 00 01 00 ff 00 00 00
+13 R G B	desligado	92=92 00 00 08 00 00 00 00	94=94 00 01 00 ff 00 00 00
+19 00 01 R G B	desligado	92=92 00 00 08 00 00 00 00	94=94 00 01 00 ff 00 00 00
+19 R G B	desligado	92=92 00 00 08 00 00 00 00	94=94 00 01 00 ff 00 00 00
+20 00 01 R G B	desligado	92=92 00 00 08 00 00 00 00	94=94 00 01 00 ff 00 00 00
+20 R G B	desligao	92=92 00 00 08 00 00 00 00	94=94 00 01 00 ff 00 00 00
+21 00 01 R G B	off	92=92 00 00 08 00 00 00 00	94=94 00 01 00 ff 00 00 00
+21 R G B	off	92=92 00 00 08 00 00 00 00	94=94 00 01 00 ff 00 00 00
+87 00 01 R G B	off	92=92 00 00 08 00 00 00 00	94=94 00 01 00 ff 00 00 00
+87 R G B	off	92=92 00 00 08 00 00 00 00	94=94 00 01 00 ff 00 00 00
+a2 00 01 R G B	off	92=92 00 00 08 00 00 00 00	94=94 00 01 00 ff 00 00 00
+a2 R G B	off	92=92 00 00 08 00 00 00 00	94=94 00 01 00 ff 00 00 00
+# restaurar e testar 2026-10-31 14:09
+R0: so efeito 0x07 (estado atual)	off
+R1: 1a 00 01 04 00 00 00 01 + 0x07	off
+R2: 12 00 00 + 0x07	off
+R3: 12 00 01 + 0x07	off
+R4: 12 00 02 + 0x07	off
+R5: 12 00 04 + 0x07	off
+R6: 12 01 00 + 0x07	off
+R7: 08 01 (off) depois 0x07 + 0x07	off
+# recuperar2 14:13: zeros em 12,13,19,20,21,87,a2,11 + 09 02 32 + 1a on + 05 -> off

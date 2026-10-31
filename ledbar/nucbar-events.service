@@ -1,0 +1,13 @@
+[Unit]
+Description=Barra de LED do NUC M15: espelha eventos do sistema (nucbar-events)
+After=graphical-session.target pipewire.service
+PartOf=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 /usr/local/lib/nucbar/nucbar-events.py
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=graphical-session.target

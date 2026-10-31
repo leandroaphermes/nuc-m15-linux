@@ -9,6 +9,7 @@ validado em **Ubuntu 26.04, kernel 7.0.0-42-generic**, em 31/10/2026.
 | Touchscreen | SiS 0457:1906 atrás do Intel Touch Host Controller (THC) PCI `00:10.6`, ID `8086:a0d0` | Sem driver (o `intel-thc-hid` do kernel só cobre Meteor Lake+) | Driver `ithc` (linux-surface) via DKMS + `intremap=nosid` |
 | Webcam | Sensor RGB-IR OmniVision OV01A1S (ACPI `OVTI01AF`) atrás do Intel IPU6 PCI `00:05.0` | IPU oculto pela BIOS; sensor sem driver; cor impossível sem ISP | BIOS + `ipu-bridge`/`ov01a1s` patchados + pilha ISP da Intel (PSYS, HAL, icamerasrc) |
 | Ventoinha | ACPI DPTF `TFN1` controlado pelo EC | Firmware entrega o controle ao SO, que nada faz: ventoinha parada, CPU a 95 °C em idle | Daemon de curva com heartbeat `imok` |
+| Barra de LED | ITE 8291 USB HID `048d:6007` (placa "PL5TU1B LB BD") | Sem driver; só a Alexa a usava no Windows | CLI `nucbar` via hidraw + regra udev |
 
 ## Estrutura
 
@@ -34,6 +35,14 @@ fan/nuc-fan-curve.service unidade systemd (watchdog, reinício, duty de seguran�
 fan/instalar-fan.sh       instala/atualiza e reinicia o serviço
 fan/status-fan.sh         mostra temperatura, duty e RPM ao vivo
 fan/mapear-rpm.sh         mede o RPM por estado (pare o serviço antes)
+
+ledbar/nucbar.py          CLI da barra de LED (efeitos, brilho, off, raw)
+ledbar/ite8291.py         biblioteca do protocolo ITE 8291 via hidraw
+ledbar/70-nuc-ledbar.rules  udev: acesso ao hidraw sem root
+ledbar/instalar-ledbar.sh instala o comando nucbar, a regra udev e o serviço de eventos
+ledbar/nucbar-events.py   serviço de usuário: espelha eventos do sistema nos efeitos da barra
+ledbar/nucbar-events.conf regras (instalado em /etc/nucbar-events.conf; ~/.config sobrescreve)
+ledbar/*.py (testar-*, mapear-*, varrer-*, classificar-*)  scripts de engenharia reversa; efeitos.txt = observações
 
 acpi/                     dump das tabelas ACPI (DSDT/SSDTs descompilados) usado na análise
 ```
@@ -96,6 +105,42 @@ Curva padrão (`/etc/nuc-fan-curve.conf`): `45:0, 55:25, 65:40, 75:55, 85:75, 92
 histerese 3 °C, suavização 0,25, banda morta 4 pontos, resposta imediata a saltos ≥ 8 °C ou acima de
 85 °C. Medido: 20% ≈ 1.950 RPM, 60% ≈ 4.270 RPM, 100% ≈ 5.750 RPM. Após editar a curva:
 `sudo systemctl restart nuc-fan-curve`.
+
+## Barra de LED
+
+A barra frontal é um ITE 8291 rev 0.03 em USB (`048d:6007`), o mesmo controlador dos teclados RGB ITE, e
+fala o protocolo do `ite8291r3-ctl`: feature reports de 8 bytes começando pelo comando. O firmware, porém,
+é o da experiência Alexa do NUC M15: só efeitos prontos com cores fixas, brilho ajustável, nenhum controle
+por LED (modo 0x33 inerte) e paleta (`0x14`) ignorada. Também não há comando de cor livre: paleta em
+vários formatos, relatórios de saída, `0x12` e byte de direção foram testados sem efeito (`ledbar/efeitos.txt`).
+As cores são fixas por efeito: vermelho (0x07/0x08), verde (0x0c/0x0d), azul/branco (animações Alexa).
+
+```bash
+sudo ./ledbar/instalar-ledbar.sh     # comando nucbar + regra udev (uaccess)
+nucbar listening                     # "Aurora": branco expandindo para bordas azuis
+nucbar red --brilho 20               # vermelho fixo (no Windows: microfone mudo)
+nucbar green-pulse ; nucbar thinking ; nucbar blue-dots ; nucbar off
+```
+
+**Cuidado**: o comando `0x12` com um valor inesperado (`12 00 ff`) deixou a barra apagada e nada por USB a
+religou (nem reset do dispositivo); só um desligamento completo (carregador fora, botão 30 s) reiniciou o
+controlador. O `nucbar raw` bloqueia `0x12` e os setters desconhecidos (`0x13 0x19 0x20 0x21 0x87 0xa2`)
+sem `--force`. A varredura de IDs reconhecidos pelo firmware está em `ledbar/comandos.txt`.
+
+**Eventos do sistema** (`nucbar-events`, serviço de usuário): microfone mutado → vermelho fixo; CPU ≥ 90 °C →
+pontos vermelhos; bateria ≤ 15% descarregando → "thinking"; notificação → verde por 3 s; carregador conectado →
+pontos azuis, desconectado → pontos vermelhos; repouso apagado; Aurora por 4 s ao iniciar. Notificações vêm
+do D-Bus (`BecomeMonitor` em `org.freedesktop.Notifications.Notify`), o resto por sysfs e `wpctl`. Tudo em
+`/etc/nucbar-events.conf` (ou `~/.config/nucbar-events.conf`); depois de editar:
+`systemctl --user restart nucbar-events`.
+
+```bash
+sudo ./ledbar/instalar-ledbar.sh
+systemctl --user daemon-reload && systemctl --user enable --now nucbar-events
+```
+
+Detalhes do hidraw que custaram tempo: ler o feature exige buffer de 9 bytes (relatório sem ID), e
+relatórios de saída precisam de um byte zero inicial que o hidraw descarta como report ID.
 
 ## Manutenção
 
