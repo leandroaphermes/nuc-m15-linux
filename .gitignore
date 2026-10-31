@@ -1,0 +1,27 @@
+# Dump das tabelas ACPI desta maquina: inclui a tabela MSDM (chave OEM do Windows) e
+# identificadores do firmware. Regerar localmente com acpidump/acpixtract/iasl se precisar.
+acpi/
+
+# Gerados por webcam/construir-isp.sh: fontes clonadas e staging (~160 MB), incluindo as bibliotecas
+# proprietarias ipu6-camera-bins da Intel, cuja licenca restringe redistribuicao.
+webcam/src/
+webcam/stage/
+webcam/construir-isp.log
+
+# Capturas de teste da webcam (fotos pessoais)
+webcam/*.jpg
+webcam/*.png
+webcam/*.ppm
+
+# Artefatos de build de modulos e Python
+__pycache__/
+*.pyc
+*.ko
+*.ko.zst
+*.o
+*.mod
+*.mod.c
+.*.cmd
+Module.symvers
+modules.order
+.tmp_versions/

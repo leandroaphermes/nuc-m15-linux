@@ -1,0 +1,4 @@
+# O loopback /dev/video90 ("IPU6 ISP Camera") usa exclusive_caps: anuncia OUTPUT ate a ponte do ISP
+# conectar e CAPTURE depois. O PipeWire decide por ID_V4L_CAPABILITIES no momento do udev add, entao
+# fixamos a propriedade para que ele trate o dispositivo como camera mesmo se sondar antes da ponte.
+SUBSYSTEM=="video4linux", KERNEL=="video90", ENV{ID_V4L_CAPABILITIES}=":capture:", ENV{ID_V4L_PRODUCT}="IPU6 ISP Camera"

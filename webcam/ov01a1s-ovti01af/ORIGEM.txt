@@ -1,0 +1,1 @@
+Fonte: github.com/intel/ipu6-drivers commit 71bddb5 (2026-08-19), drivers/media/i2c/ov01a1s.c + ID ACPI OVTI01AF

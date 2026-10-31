@@ -1,0 +1,1 @@
+Fonte: github.com/intel/ipu6-drivers commit 71bddb5 (drivers/media/pci/intel/ipu6/psys + include/uapi/linux/ipu-psys.h); headers ipu6/*.h do kernel Ubuntu 7.0.0-42.42 (git.launchpad.net resolute)

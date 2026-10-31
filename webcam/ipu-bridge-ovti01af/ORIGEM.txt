@@ -1,0 +1,2 @@
+hash ubuntu ipu-bridge.c: 8e0f9d6d77307b8b
+Fonte: git.launchpad.net ~ubuntu-kernel resolute, tag Ubuntu-7.0.0-42.42, drivers/media/pci/intel/ipu-bridge.c + entrada OVTI01AF

@@ -1,0 +1,14 @@
+#!/bin/bash
+# Captura pelo ISP de hardware (icamerasrc) e publica a imagem em dois lugares:
+#  - /dev/video90 (v4l2loopback "IPU6 ISP Camera"): para apps que abrem V4L2 direto (Chrome, OBS, Iriun-like)
+#  - um no PipeWire "Video/Source" com media.role=Camera: para apps que usam PipeWire/portal (GNOME, Firefox)
+#    (necessario porque o monitor v4l2 do PipeWire so aceita 64 dispositivos e o IPU6 ja cria 64 nos brutos)
+export LC_ALL=C GST_PLUGIN_PATH=/usr/local/lib/gstreamer-1.0
+W=${WIDTH:-1280}; H=${HEIGHT:-720}; OUT=${OUTPUT:-/dev/video90}; FLIP=${FLIP:-yes}
+pipe=(gst-launch-1.0 -e icamerasrc device-name=ov01a1s-uf ! "video/x-raw,format=YUY2,width=$W,height=$H" ! videoconvert)
+[ "$FLIP" = yes ] && pipe+=(! videoflip method=rotate-180)
+pipe+=(! tee name=t
+  t. ! queue leaky=downstream max-size-buffers=3 ! v4l2sink device="$OUT" sync=false
+  t. ! queue leaky=downstream max-size-buffers=3 ! pipewiresink mode=provide
+       stream-properties='props,media.class=(string)Video/Source,media.role=(string)Camera,node.name=(string)ipu6_isp_camera,node.description=(string)"IPU6\ ISP\ Camera",node.nick=(string)"IPU6\ ISP\ Camera"')
+exec "${pipe[@]}"

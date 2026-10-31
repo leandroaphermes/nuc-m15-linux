@@ -1,0 +1,19 @@
+[Unit]
+Description=Curva de ventoinha por temperatura da CPU (NUC M15 / Avell B.ON, ACPI TFN1)
+After=multi-user.target
+# o firmware deixa a ventoinha a cargo do SO: sem este servico ela fica parada
+
+[Service]
+Type=notify
+NotifyAccess=main
+# o daemon envia WATCHDOG=1 a cada iteracao (intervalo 2 s); se travar, o systemd o reinicia
+WatchdogSec=20
+ExecStart=/usr/bin/python3 /usr/local/bin/nuc-fan-curve.py
+Restart=always
+RestartSec=2
+# se o processo morrer sem rodar o finally, garante um duty de seguranca (estado 30 = 60%)
+ExecStopPost=/bin/sh -c 'for c in /sys/class/thermal/cooling_device*; do [ "$(cat $c/type)" = TFN1 ] && echo 30 > $c/cur_state; done; true'
+Nice=-5
+
+[Install]
+WantedBy=multi-user.target

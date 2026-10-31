@@ -1,0 +1,4 @@
+# Intel IPU6 PSYS (ISP) out-of-tree, contra o driver intel-ipu6 in-tree do kernel 7.0
+obj-m += intel-ipu6-psys.o
+intel-ipu6-psys-objs := ipu6/psys/ipu-fw-psys.o ipu6/psys/ipu-fw-resources.o ipu6/psys/ipu-psys.o ipu6/psys/ipu-resources.o ipu6/psys/ipu6-fw-resources.o ipu6/psys/ipu6-l-scheduler.o ipu6/psys/ipu6-ppg.o ipu6/psys/ipu6-psys.o ipu6/psys/ipu6ep-fw-resources.o ipu6/psys/ipu6se-fw-resources.o 
+ccflags-y += -I$(src)/include -I$(src)/ipu6 -I$(src)/ipu6/psys -I$(src)
