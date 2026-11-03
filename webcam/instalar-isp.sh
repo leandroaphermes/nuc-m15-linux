@@ -55,10 +55,15 @@ install -m 644 71-ipu6-loopback-caps.rules /etc/udev/rules.d/71-ipu6-loopback-ca
 udevadm control --reload; udevadm trigger /dev/video90 2>/dev/null || true
 ls -la /dev/video90
 
-echo "==> 5/6 Servico de usuario ipu6-webcam (ISP -> /dev/video90)"
+echo "==> 5/6 Servico de usuario ipu6-webcam (sob demanda: ISP -> /dev/video90 + no PipeWire)"
 install -d /usr/local/lib/systemd/user
-install -m 755 ipu6-webcam-start /usr/local/bin/ipu6-webcam-start
+rm -f /usr/local/bin/ipu6-webcam-start  # ponte antiga (sempre ligada), substituida pelo controlador sob demanda
+install -m 755 ipu6-webcam-ondemand.py /usr/local/bin/ipu6-webcam-ondemand
 install -m 644 ipu6-webcam.service /usr/local/lib/systemd/user/ipu6-webcam.service
+# helper root que desvincula o driver ISYS em repouso (64 nos brutos somem; PipeWire volta a ver webcams USB)
+install -m 755 ipu6-isys-ctl /usr/local/sbin/ipu6-isys-ctl
+echo "$U ALL=(root) NOPASSWD: /usr/local/sbin/ipu6-isys-ctl" > /etc/sudoers.d/ipu6-isys
+chmod 440 /etc/sudoers.d/ipu6-isys; visudo -cf /etc/sudoers.d/ipu6-isys
 
 echo "==> 6/6 WirePlumber: esconder a camera libcamera (RGB-IR sem ISP) para nao concorrer com o ISP"
 HOME_U=$(getent passwd "$U" | cut -d: -f6)
@@ -72,6 +77,7 @@ monitor.libcamera.rules = [
 ]
 C
 chown "$U:$U" "$HOME_U/.config/wireplumber/wireplumber.conf.d/51-ipu6-hide-libcamera.conf"
+install -m 644 -o "$U" -g "$U" 52-ipu6-hide-loopback-v4l2.conf "$HOME_U/.config/wireplumber/wireplumber.conf.d/52-ipu6-hide-loopback-v4l2.conf"
 echo
 echo "Instalado. Como usuario ($U), rode:"
 echo "  systemctl --user daemon-reload && systemctl --user enable --now ipu6-webcam && systemctl --user restart wireplumber"

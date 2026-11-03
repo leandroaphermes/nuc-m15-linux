@@ -1,0 +1,40 @@
+#!/bin/bash
+# ipu6-isys-ctl: liga/desliga o driver ISYS do IPU6 (root). Instalado em /usr/local/sbin, chamado pelo servico
+# de usuario ipu6-webcam via sudo sem senha (/etc/sudoers.d/ipu6-isys).
+#
+# Por que: o ISYS cria 64 nos /dev/videoN brutos. Eles lotam o limite de 64 dispositivos do monitor V4L2 do
+# PipeWire (derrubando loopbacks e webcams USB, ex.: /dev/video65) e aparecem como 64 "ipu6" no Firefox/Chrome.
+# Com o driver desvinculado em repouso os nos nao existem; o servico religa o driver so enquanto a camera
+# esta em uso (~0,3 s a mais na partida).
+#
+# uso: ipu6-isys-ctl bind | unbind | status
+set -u
+DRV=/sys/bus/auxiliary/drivers/intel_ipu6_isys.isys
+DEV=$(ls /sys/bus/auxiliary/devices/ 2>/dev/null | grep -m1 '^intel_ipu6\.isys\.')
+[ -n "$DEV" ] || { echo "ipu6-isys-ctl: dispositivo intel_ipu6.isys.* nao encontrado (modulo intel_ipu6 carregado?)" >&2; exit 2; }
+[ -d "$DRV" ] || modprobe intel_ipu6_isys 2>/dev/null
+[ -d "$DRV" ] || { echo "ipu6-isys-ctl: driver intel_ipu6_isys ausente" >&2; exit 2; }
+bound() { [ -e "$DRV/$DEV" ]; }
+isys_nodes() { grep -ls ISYS /sys/class/video4linux/video*/name 2>/dev/null | wc -l; }
+
+case "${1:-}" in
+  status)
+    if bound; then echo "bound ($(isys_nodes) nos ISYS)"; else echo "unbound"; fi ;;
+  bind)
+    if ! bound; then
+      echo "$DEV" > "$DRV/bind" || { echo "ipu6-isys-ctl: bind falhou" >&2; exit 1; }
+    fi
+    # espera os nos de video aparecerem (o HAL abre /dev/videoN logo em seguida)
+    for i in $(seq 1 50); do [ "$(isys_nodes)" -ge 64 ] && break; sleep 0.1; done
+    udevadm settle --timeout=3 2>/dev/null
+    echo "bound ($(isys_nodes) nos ISYS)" ;;
+  unbind)
+    if bound; then
+      echo "$DEV" > "$DRV/unbind" || { echo "ipu6-isys-ctl: unbind falhou (camera em uso?)" >&2; exit 1; }
+    fi
+    # o monitor V4L2 do PipeWire so re-adiciona dispositivos descartados ao receber um evento "change"
+    udevadm trigger --subsystem-match=video4linux --action=change 2>/dev/null
+    echo "unbound" ;;
+  *)
+    echo "uso: $0 bind | unbind | status" >&2; exit 64 ;;
+esac

@@ -20,13 +20,16 @@ diagnostico-thc.sh        coleta ACPI/PCI/dmesg do THC se algo falhar
 ithc-linux/               fonte do driver ithc (github.com/quo/ithc-linux)
 
 instalar-webcam.sh        instala ipu-bridge e ov01a1s patchados via DKMS (lado kernel)
-testar-webcam.sh          valida kernel, serviço do ISP, nó PipeWire e /dev/video90; gera JPEGs
+testar-webcam.sh          valida kernel, serviço ipu6-webcam, nó PipeWire e /dev/video90; gera JPEGs
 webcam/ipu-bridge-ovti01af/   ipu-bridge.c do kernel Ubuntu + entrada OVTI01AF (DKMS)
 webcam/ov01a1s-ovti01af/      ov01a1s.c da Intel + ID OVTI01AF (DKMS)
 webcam/intel-ipu6-psys/       módulo PSYS (ISP) da Intel contra os headers do kernel 7.0 (DKMS)
 webcam/construir-isp.sh       sem root: clona e compila ipu6-camera-bins, HAL e icamerasrc em webcam/stage
 webcam/instalar-isp.sh        root: instala em /usr/local, PSYS, udev, loopback, serviços, WirePlumber
-webcam/ipu6-webcam-start      a ponte: icamerasrc -> rotação 180° -> /dev/video90 + nó PipeWire
+webcam/ipu6-webcam-ondemand.py  serviço: nó PipeWire + /dev/video90 sempre visíveis; sensor+ISP só com consumidor
+webcam/ipu6-webcam.service    unidade de usuário do serviço acima
+webcam/ipu6-isys-ctl          helper root: bind/unbind do driver ISYS (64 nós brutos somem em repouso)
+webcam/52-ipu6-hide-loopback-v4l2.conf  WirePlumber: esconde o nó V4L2 duplicado do /dev/video90
 webcam/71-ipu6-loopback-caps.rules   udev: marca /dev/video90 como câmera
 
 fan/nuc-fan-curve.py      daemon da curva de ventoinha
@@ -78,14 +81,48 @@ Resultado: dispositivo HID "Intel Touch Host Controller" (hid-multitouch), tela 
    sudo ./webcam/instalar-isp.sh
    systemctl --user daemon-reload && systemctl --user enable --now ipu6-webcam && systemctl --user restart wireplumber
    ```
-   A ponte publica a imagem processada em dois lugares: um nó PipeWire **"IPU6 ISP Camera"** (GNOME,
+   O serviço `ipu6-webcam` publica a câmera em dois lugares: um nó PipeWire **"IPU6 ISP Camera"** (GNOME,
    Firefox, apps via portal) e o loopback **/dev/video90** (Chrome, OBS e apps que abrem V4L2 direto).
-   Os dois são necessários porque o monitor V4L2 do PipeWire aceita no máximo 64 dispositivos e o IPU6
-   cria 64 nós brutos, derrubando qualquer loopback da lista.
+   Os dois são necessários porque o monitor V4L2 do PipeWire (`spa/plugins/v4l2/v4l2-udev.c`, `MAX_DEVICES`
+   = 64) registra todo `/dev/videoN` na ordem do udev sem olhar capacidades, e os 64 nós brutos do IPU6
+   (caminho PCI, enumerado antes de `virtual`) lotam a lista: nenhuma regra udev tira um loopback dessa
+   conta.
 
-Observações: as bibliotecas `ipu6-camera-bins` são proprietárias da Intel; o serviço `ipu6-webcam`
-mantém sensor e ISP ativos (~9% de CPU) e pode ser pausado com `systemctl --user stop ipu6-webcam`.
-Regras do WirePlumber em `~/.config/wireplumber/wireplumber.conf.d/` escondem os 64 nós brutos e a
+**Sob demanda.** Sensor e ISP custam ~7% de um núcleo, ~160 MB e cerca de 3 W a mais no pacote; manter
+isso ligado 24 h não faz sentido. O serviço tem então duas partes:
+- *provedor* (sempre ligado, 0% de CPU, ~50 MB): `appsrc → tee → v4l2sink /dev/video90 + pipewiresink
+  mode=provide`. Em repouso não empurra quadro nenhum (só um preto na partida, que leva os caps aos sinks
+  e deixa o loopback anunciando YUYV 1280x720@30), mas mantém o nó PipeWire e o formato do loopback
+  sempre visíveis para os apps.
+- *câmera* (sob demanda): subprocesso `gst-launch icamerasrc → videoconvert → videoflip 180° → fdsink`,
+  cujos quadros chegam por pipe e são empurrados no `appsrc`. Sobe em ~0,3 s quando aparece um consumidor
+  e desce `IDLE_SECONDS` (5) depois do último sair. Em subprocesso para devolver os ~300 MB do HAL Intel
+  em repouso e para um travamento do HAL não derrubar o provedor.
+
+**ISYS desvinculado em repouso.** Os 64 nós brutos do IPU6 ainda existiam o tempo todo, e isso tinha dois
+efeitos: o PipeWire descartava qualquer webcam USB (a EMEET caiu em `/dev/video65`, além do limite de 64) e o
+Firefox, no caminho V4L2 do libwebrtc (que só sonda `/dev/video0`–`63`), listava 64 "ipu6" e não via a USB.
+Solução: o helper root `webcam/ipu6-isys-ctl` (`/usr/local/sbin`, sudo sem senha só para ele via
+`/etc/sudoers.d/ipu6-isys`) faz `unbind`/`bind` do driver auxiliar `intel_ipu6_isys`; o serviço desvincula
+ao iniciar e ao desligar a câmera (os nós somem, `udevadm trigger --action=change` faz o PipeWire readicionar
+o que tinha descartado) e religa antes de ligar a câmera (0,2 s). Com isso o PipeWire enxerga o loopback
+nativamente também, então `~/.config/wireplumber/wireplumber.conf.d/52-ipu6-hide-loopback-v4l2.conf` esconde
+esse nó V4L2 para não duplicar "IPU6 ISP Camera". No Firefox, ative `media.webrtc.camera.allow-pipewire`
+em `about:config` para ele listar câmeras pelo PipeWire (portal) em vez de varrer `/dev/video*`.
+
+Consumidores são detectados sem polling: pelo PipeWire com `pw-dump -m ipu6_isp_camera` (estado do nó
+`running`; precisa de `stdbuf -oL`, senão a saída por pipe chega em blocos com segundos de atraso) e pelo
+V4L2 com inotify em `/dev/video90` (open/close) seguido de uma varredura de `/proc` por outros processos com
+o dispositivo aberto. Enquanto a câmera está ligada existe `$XDG_RUNTIME_DIR/ipu6-webcam/active`, que o
+`nucbar-events` usa para acender a barra de LED. `ALWAYS_ON=yes` na unidade volta ao modo contínuo.
+Detalhes que custaram tempo: os caps do `appsrc` precisam estar completos (`interlace-mode`,
+`pixel-aspect-ratio`, `colorimetry`), senão o `v4l2sink` recusa; os buffers repassados precisam de PTS
+zerado (vêm de outro relógio) e `pipewiresink sync=false`; depois que um writer fecha, o loopback com
+`exclusive_caps` demora alguns segundos para voltar a aceitar outro ("not a output device"), por isso o
+provedor tenta por até 30 s.
+
+Observações: as bibliotecas `ipu6-camera-bins` são proprietárias da Intel. `journalctl --user -u
+ipu6-webcam -f` mostra quando a câmera liga e desliga. Regras do WirePlumber em `~/.config/wireplumber/wireplumber.conf.d/` escondem os 64 nós brutos e a
 câmera libcamera de cor errada.
 
 ## Ventoinha
@@ -127,10 +164,14 @@ religou (nem reset do dispositivo); só um desligamento completo (carregador for
 controlador. O `nucbar raw` bloqueia `0x12` e os setters desconhecidos (`0x13 0x19 0x20 0x21 0x87 0xa2`)
 sem `--force`. A varredura de IDs reconhecidos pelo firmware está em `ledbar/comandos.txt`.
 
-**Eventos do sistema** (`nucbar-events`, serviço de usuário): microfone mutado → vermelho fixo; CPU ≥ 90 °C →
-pontos vermelhos; bateria ≤ 15% descarregando → "thinking"; notificação → verde por 3 s; carregador conectado →
-pontos azuis, desconectado → pontos vermelhos; repouso apagado; Aurora por 4 s ao iniciar. Notificações vêm
-do D-Bus (`BecomeMonitor` em `org.freedesktop.Notifications.Notify`), o resto por sysfs e `wpctl`. Tudo em
+**Eventos do sistema** (`nucbar-events`, serviço de usuário): webcam em uso → pulso verde (apaga ao fechar);
+microfone mutado → vermelho fixo; CPU ≥ 90 °C → pontos vermelhos; bateria ≤ 15% descarregando → "thinking";
+notificação → verde por 3 s; carregador conectado → pontos azuis, desconectado → pontos vermelhos; repouso
+apagado; Aurora por 4 s ao iniciar. Prioridade: câmera > microfone > CPU > bateria > repouso. A câmera é detectada
+pelo nó PipeWire `ipu6_isp_camera` em estado `running` (`pw-dump ipu6_isp_camera`) ou por um processo além da
+ponte com `/dev/video90` aberto (apps V4L2 como o Chrome); com o serviço `ipu6-webcam` sob demanda basta
+olhar `$XDG_RUNTIME_DIR/ipu6-webcam/active`. Notificações vêm do D-Bus (`BecomeMonitor` em
+`org.freedesktop.Notifications.Notify`), o resto por sysfs e `wpctl`. Tudo em
 `/etc/nucbar-events.conf` (ou `~/.config/nucbar-events.conf`); depois de editar:
 `systemctl --user restart nucbar-events`.
 

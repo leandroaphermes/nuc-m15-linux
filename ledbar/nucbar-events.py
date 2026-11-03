@@ -2,15 +2,16 @@
 """nucbar-events: espelha eventos do sistema na barra de LED do NUC M15 usando os efeitos fixos do firmware.
 
 Regras (todas configuraveis em ~/.config/nucbar-events.conf, ver nucbar-events.conf de exemplo):
+  camera          webcam interna em uso            -> efeito fixo (padrao: green-pulse); apaga ao fechar
   mic_mute        microfone padrao mutado          -> efeito fixo (padrao: red, como no Windows/Alexa)
   battery_low     bateria abaixo de X% descarregando -> efeito fixo (padrao: thinking)
   cpu_hot         CPU acima de X C                 -> efeito fixo (padrao: red-dots... ver conf)
   notification    nova notificacao (D-Bus)         -> efeito transitorio (padrao: green-flash)
   charger         carregador conectado/desconectado -> transitorio (blue-dots / red-dots)
   idle            nenhum estado ativo              -> efeito de repouso (padrao: off)
-Prioridade dos estados fixos: mic_mute > cpu_hot > battery_low > idle. Transitorios preemptam por N segundos.
+Prioridade dos estados fixos: camera > mic_mute > cpu_hot > battery_low > idle. Transitorios preemptam por N segundos.
 """
-import configparser, glob, os, subprocess, sys, time
+import configparser, glob, json, os, subprocess, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from ite8291 import ITE8291
 import gi
@@ -22,6 +23,8 @@ EFEITOS = {"off": None, "red": 0x07, "red2": 0x08, "idle": 0x02, "idle2": 0x03, 
 DEFAULTS = {
     "poll_interval": "2",
     "idle_effect": "off", "idle_brightness": "20",
+    "camera_enabled": "yes", "camera_effect": "green-pulse", "camera_brightness": "50",
+    "camera_node": "ipu6_isp_camera", "camera_device": "/dev/video90",
     "mic_mute_enabled": "yes", "mic_mute_effect": "red", "mic_mute_brightness": "40",
     "battery_low_enabled": "yes", "battery_low_percent": "15", "battery_low_effect": "thinking", "battery_low_brightness": "40",
     "cpu_hot_enabled": "yes", "cpu_hot_celsius": "90", "cpu_hot_effect": "red-dots", "cpu_hot_brightness": "60",
@@ -54,6 +57,47 @@ def mic_muted():
     except (OSError, subprocess.TimeoutExpired):
         return None
 
+CAM_STATE = os.path.join(os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}"), "ipu6-webcam")
+
+def camera_in_use(node, device):
+    """True se algum app consome a webcam. Caminho rapido: o servico ipu6-webcam (sob demanda) mantem
+    $XDG_RUNTIME_DIR/ipu6-webcam/active enquanto sensor+ISP estao ligados. Sem esse servico, consulta o no
+    PipeWire (`node` em estado running) e V4L2 (processo alem da ponte icamerasrc com `device` aberto).
+    None se nenhuma consulta funcionou."""
+    if os.path.isdir(CAM_STATE):
+        return os.path.exists(os.path.join(CAM_STATE, "active"))
+    pw = None
+    try:
+        out = subprocess.run(["pw-dump", node], capture_output=True, text=True, timeout=3).stdout
+        objs = json.loads(out) if out.strip() else []
+        pw = any(o.get("info", {}).get("state") == "running" for o in objs)
+        if pw:
+            return True
+    except (OSError, subprocess.TimeoutExpired, ValueError):
+        pass
+    v4l2 = None
+    try:
+        v4l2 = False
+        for pid in os.listdir("/proc"):
+            if not pid.isdigit() or pid == str(os.getpid()):
+                continue
+            try:
+                fds = os.listdir(f"/proc/{pid}/fd")
+            except OSError:
+                continue
+            for fd in fds:
+                try:
+                    if os.readlink(f"/proc/{pid}/fd/{fd}") != device:
+                        continue
+                except OSError:
+                    continue
+                if b"icamerasrc" not in read(f"/proc/{pid}/cmdline", "").encode(errors="replace"):
+                    return True
+                break
+    except OSError:
+        v4l2 = None
+    return False if (pw is not None or v4l2 is not None) else None
+
 class Bar:
     def __init__(self):
         self.d = ITE8291(); self.current = None
@@ -76,9 +120,17 @@ class Daemon:
         self.c = cfg; self.bar = Bar()
         self.temp_path = find_hwmon("coretemp")
         self.ac_online = None; self.transient_until = 0; self.transient = None
-        self.mic_warned = False
+        self.mic_warned = False; self.cam_warned = False; self.cam_state = False
     def steady(self):
         c = self.c
+        if c.getboolean("camera_enabled"):
+            cam = camera_in_use(c.get("camera_node"), c.get("camera_device"))
+            if cam is None and not self.cam_warned:
+                log("aviso: nao consegui consultar a camera (pw-dump e /proc); regra camera inativa"); self.cam_warned = True
+            if bool(cam) != self.cam_state:
+                self.cam_state = bool(cam); log("camera:", "em uso" if cam else "livre")
+            if cam:
+                return c.get("camera_effect"), c.get("camera_brightness")
         if c.getboolean("mic_mute_enabled"):
             m = mic_muted()
             if m is None and not self.mic_warned:
