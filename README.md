@@ -99,16 +99,26 @@ isso ligado 24 h não faz sentido. O serviço tem então duas partes:
   e desce `IDLE_SECONDS` (5) depois do último sair. Em subprocesso para devolver os ~300 MB do HAL Intel
   em repouso e para um travamento do HAL não derrubar o provedor.
 
-**ISYS desvinculado em repouso.** Os 64 nós brutos do IPU6 ainda existiam o tempo todo, e isso tinha dois
-efeitos: o PipeWire descartava qualquer webcam USB (a EMEET caiu em `/dev/video65`, além do limite de 64) e o
-Firefox, no caminho V4L2 do libwebrtc (que só sonda `/dev/video0`–`63`), listava 64 "ipu6" e não via a USB.
-Solução: o helper root `webcam/ipu6-isys-ctl` (`/usr/local/sbin`, sudo sem senha só para ele via
-`/etc/sudoers.d/ipu6-isys`) faz `unbind`/`bind` do driver auxiliar `intel_ipu6_isys`; o serviço desvincula
-ao iniciar e ao desligar a câmera (os nós somem, `udevadm trigger --action=change` faz o PipeWire readicionar
-o que tinha descartado) e religa antes de ligar a câmera (0,2 s). Com isso o PipeWire enxerga o loopback
-nativamente também, então `~/.config/wireplumber/wireplumber.conf.d/52-ipu6-hide-loopback-v4l2.conf` esconde
-esse nó V4L2 para não duplicar "IPU6 ISP Camera". No Firefox, ative `media.webrtc.camera.allow-pipewire`
-em `about:config` para ele listar câmeras pelo PipeWire (portal) em vez de varrer `/dev/video*`.
+**ISYS e o limite de 64 (opcional, desligado).** Os 64 nós brutos do IPU6 têm dois efeitos: o PipeWire
+descarta qualquer webcam USB (a EMEET caiu em `/dev/video65`, além do limite de 64) e o Firefox, no caminho
+V4L2 do libwebrtc (só sonda `/dev/video0`–`63`), lista 64 "ipu6" e não vê a USB. O helper root
+`webcam/ipu6-isys-ctl` (`/usr/local/sbin`, sudo sem senha via `/etc/sudoers.d/ipu6-isys`) faz
+`unbind`/`bind` do driver auxiliar `intel_ipu6_isys`, e com `ISYS_UNBIND=yes` na unidade o serviço desvincula
+em repouso e religa em 0,2 s na demanda. **Fica desligado por padrão**: no kernel 7.0.0-42, se qualquer
+processo (PipeWire da tela de login, Chrome enumerando) tiver um nó do IPU6 aberto na hora do unbind, o
+`close()` seguinte causa um Oops em `v4l2_release` e o sensor perde o `/dev/v4l-subdev` até reiniciar
+(imagem preta: o HAL não programa mais exposição). O helper agora recusa o unbind com nós abertos, mas a
+janela de corrida continua. `52-ipu6-hide-loopback-v4l2.conf` esconde o nó V4L2 duplicado do loopback quando
+o PipeWire o enxerga. No Firefox, `media.webrtc.camera.allow-pipewire = true` (em `user.js`) faz a lista
+vir do PipeWire pelo portal; a EMEET só aparece nele se o PipeWire a enxergar (ou seja, só com o unbind, ou
+recompilando o plugin V4L2 do PipeWire com `MAX_DEVICES` maior).
+
+**Qualidade de imagem.** O ISP usa o tuning genérico `ov01a1s.aiqb` da Intel; em pouca luz a redução de
+ruído deixa a imagem "aquarela". Medindo a mesma cena (variância laplaciana para detalhe, desvio numa área
+lisa para ruído): `sharpness=90` sobe o detalhe de 5,5 para ~7,5 sem subir o ruído; 127 já traz ruído.
+`scene-mode` diferente de `auto` falha (o perfil só tem tuning VIDEO), 15/10 fps, `exposure-time-range`,
+`gain-range`, `wdr-level` e `ev` não reduzem o ruído, e `isp-control` não existe no build slim do
+icamerasrc. A unidade define `SHARPNESS=90`; outras propriedades vão em `ICAMERASRC_EXTRA`.
 
 Consumidores são detectados sem polling: pelo PipeWire com `pw-dump -m ipu6_isp_camera` (estado do nó
 `running`; precisa de `stdbuf -oL`, senão a saída por pipe chega em blocos com segundos de atraso) e pelo

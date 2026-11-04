@@ -7,6 +7,10 @@
 # Com o driver desvinculado em repouso os nos nao existem; o servico religa o driver so enquanto a camera
 # esta em uso (~0,3 s a mais na partida).
 #
+# PERIGO (kernel 7.0.0-42): se algum processo tiver um no do ISYS (/dev/videoN, /dev/mediaN, /dev/v4l-subdevN)
+# aberto na hora do unbind, o close() posterior causa Oops em v4l2_release e o sensor fica sem no ate reiniciar.
+# Por isso o unbind recusa quando ha descritores abertos. O servico ipu6-webcam so usa isto com ISYS_UNBIND=yes.
+#
 # uso: ipu6-isys-ctl bind | unbind | status
 set -u
 DRV=/sys/bus/auxiliary/drivers/intel_ipu6_isys.isys
@@ -30,6 +34,11 @@ case "${1:-}" in
     echo "bound ($(isys_nodes) nos ISYS)" ;;
   unbind)
     if bound; then
+      # recusa se alguem segura um no do IPU6 (video ISYS, media, subdev): unbind com fd aberto derruba o kernel
+      busy=$(for f in /proc/[0-9]*/fd/*; do l=$(readlink "$f" 2>/dev/null) || continue
+               case "$l" in /dev/media*|/dev/v4l-subdev*) ;; /dev/video*) grep -qs ISYS "/sys/class/video4linux/${l#/dev/}/name" || continue;; *) continue;; esac
+               p=${f#/proc/}; p=${p%%/*}; echo "$p($(tr '\0' ' ' < /proc/$p/comm 2>/dev/null | tr -d '\n')) $l"; done | sort -u | head -5)
+      [ -z "$busy" ] || { echo "ipu6-isys-ctl: unbind recusado, nos do IPU6 abertos por: $busy" >&2; exit 3; }
       echo "$DEV" > "$DRV/unbind" || { echo "ipu6-isys-ctl: unbind falhou (camera em uso?)" >&2; exit 1; }
     fi
     # o monitor V4L2 do PipeWire so re-adiciona dispositivos descartados ao receber um evento "change"

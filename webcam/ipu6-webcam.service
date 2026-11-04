@@ -8,6 +8,8 @@ PartOf=pipewire.service
 ExecStart=/usr/bin/python3 /usr/local/bin/ipu6-webcam-ondemand
 # IDLE_SECONDS: quanto esperar sem consumidor antes de desligar sensor+ISP; ALWAYS_ON=yes volta ao modo continuo
 Environment=IDLE_SECONDS=5
+# SHARPNESS: nitidez do ISP (-128..127); ICAMERASRC_EXTRA: outras propriedades do icamerasrc (gst-inspect-1.0 icamerasrc)
+Environment=SHARPNESS=90
 Restart=always
 RestartSec=3
 

@@ -15,11 +15,12 @@ Deteccao de consumidores:
   - V4L2: inotify em /dev/video90 (open/close); a cada evento, varre /proc por outros processos com o
     dispositivo aberto (o proprio provedor e ignorado).
 Enquanto a camera esta ligada, existe o arquivo $XDG_RUNTIME_DIR/ipu6-webcam/active (usado pelo nucbar-events).
-Em repouso o driver ISYS do IPU6 fica desvinculado (helper /usr/local/sbin/ipu6-isys-ctl via sudo sem senha):
-os 64 nos /dev/videoN brutos somem, o PipeWire volta a enxergar webcams USB e o Firefox/Chrome nao listam
-64 "ipu6". O helper e religado so enquanto a camera esta em uso.
+Opcional (ISYS_UNBIND=yes, desligado por padrao): desvincular o driver ISYS em repouso via helper root
+/usr/local/sbin/ipu6-isys-ctl, para sumir com os 64 nos brutos. Perigoso no kernel 7.0.0-42: ver comentario em
+ISYS_UNBIND.
 
 Ambiente: WIDTH, HEIGHT, FPS, OUTPUT (/dev/video90), FLIP (yes/no), IDLE_SECONDS, NODE (ipu6_isp_camera),
+SHARPNESS (padrao 90), ICAMERASRC_EXTRA (propriedades extras do icamerasrc, ex.: "contrast=10 saturation=10"),
 ALWAYS_ON=yes para manter a camera ligada o tempo todo (comportamento antigo), IDLE_FPS (quadros pretos por
 segundo em repouso; 0 = nenhum).
 """
@@ -43,14 +44,17 @@ STATE_DIR = os.path.join(os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getui
 STATE_FILE = os.path.join(STATE_DIR, "active")
 # Helper root (sudo sem senha) que desvincula o driver ISYS em repouso: sem ele os 64 nos /dev/videoN brutos do
 # IPU6 ficam o tempo todo, lotando o limite de 64 do PipeWire (webcams USB somem) e poluindo o Firefox/Chrome.
+# DESLIGADO por padrao (ISYS_UNBIND=yes liga): no kernel 7.0.0-42 o ipu6-isys sofre Oops (NULL em v4l2_release)
+# se qualquer processo fechar um no do ISYS depois do unbind, e o sensor fica sem /dev/v4l-subdev ate reiniciar.
 ISYS_CTL = os.environ.get("ISYS_CTL", "/usr/local/sbin/ipu6-isys-ctl")
+ISYS_UNBIND = os.environ.get("ISYS_UNBIND", "no") == "yes"
 
 def log(*a):
     print(time.strftime("%H:%M:%S"), *a, flush=True)
 
 def isys(action):
-    """bind/unbind do ISYS via helper; True se ok, None se o helper nao esta instalado."""
-    if not os.path.exists(ISYS_CTL):
+    """bind/unbind do ISYS via helper; True se ok, None se desativado ou helper ausente."""
+    if not ISYS_UNBIND or not os.path.exists(ISYS_CTL):
         return None
     t = time.time()
     try:
@@ -69,7 +73,9 @@ PROVIDER = (
 )
 PW_PROPS = (f"props,media.class=(string)Video/Source,media.role=(string)Camera,node.name=(string){NODE},"
             'node.description=(string)"IPU6\\ ISP\\ Camera",node.nick=(string)"IPU6\\ ISP\\ Camera"')
-CAMERA = ["gst-launch-1.0", "-q", "icamerasrc", "device-name=ov01a1s-uf", "!", f"video/x-raw,format=YUY2,width={W},height={H}",
+SHARPNESS = int(os.environ.get("SHARPNESS", "90"))  # -128..127; o tuning generico da Intel sai "aquarela", +90 recupera detalhe sem subir ruido
+CAMERA = ["gst-launch-1.0", "-q", "icamerasrc", "device-name=ov01a1s-uf", f"sharpness={SHARPNESS}"] + \
+         os.environ.get("ICAMERASRC_EXTRA", "").split() + ["!", f"video/x-raw,format=YUY2,width={W},height={H}",
           "!", "videoconvert", "!"] + (["videoflip", "method=rotate-180", "!"] if FLIP else []) + \
          [CAPS, "!", "fdsink", "fd=1", "sync=false"]
 FRAME = W * H * 2  # bytes por quadro YUY2
@@ -335,7 +341,7 @@ class Controller:
         GLib.timeout_add(500, self.check_v4l2)
         if ALWAYS_ON:
             log("ALWAYS_ON: camera sempre ligada"); self.evaluate()
-        elif isys("unbind") is None:
+        elif ISYS_UNBIND and isys("unbind") is None:
             log(f"aviso: {ISYS_CTL} ausente; os 64 nos brutos do IPU6 ficam visiveis (PipeWire perde webcams USB)")
         for s in (signal.SIGTERM, signal.SIGINT):
             _signal_add(GLib.PRIORITY_HIGH, s, lambda *_: (self.loop.quit(), False)[1])
