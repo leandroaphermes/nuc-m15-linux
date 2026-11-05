@@ -120,6 +120,20 @@ lisa para ruído): `sharpness=90` sobe o detalhe de 5,5 para ~7,5 sem subir o ru
 `gain-range`, `wdr-level` e `ev` não reduzem o ruído, e `isp-control` não existe no build slim do
 icamerasrc. A unidade define `SHARPNESS=90`; outras propriedades vão em `ICAMERASRC_EXTRA`.
 
+**Webcam USB no PipeWire e no Firefox (plugin V4L2 recompilado).** Com os 64 nós do IPU6 presentes, o
+monitor V4L2 do PipeWire descarta qualquer webcam USB (a EMEET fica em `/dev/video65`), e o Firefox, que
+lista pelo PipeWire, não a vê (o Chrome enumera via udev e vê). Solução segura, sem unbind: recompilar só o
+plugin `libspa-v4l2.so` do PipeWire com `MAX_DEVICES` 256 (`webcam/spa-v4l2-max-devices.patch`):
+```bash
+./webcam/construir-spa-v4l2.sh        # sem root: baixa o fonte da mesma versão, aplica o patch, compila com gcc
+sudo ./webcam/instalar-spa-v4l2.sh    # instala em /usr/local/lib/spa-0.2 e define SPA_PLUGIN_DIR
+```
+Não precisa de meson: os quatro `.c` do plugin compilam direto com um `config.h` mínimo e um shim de
+`sd-login.h` (linka em `libsystemd.so.0` como o plugin da distro). `SPA_PLUGIN_DIR` aceita lista com `:`, mas
+o instalador prefere um diretório único em `/usr/local/lib/spa-0.2` com symlinks para os outros plugins do
+sistema. Quando o pacote `pipewire` atualizar, `webcam/src/pipewire/build/VERSION` deixa de bater com
+`pipewire --version` e os dois scripts precisam rodar de novo (o instalador recusa versões diferentes).
+
 Consumidores são detectados sem polling: pelo PipeWire com `pw-dump -m ipu6_isp_camera` (estado do nó
 `running`; precisa de `stdbuf -oL`, senão a saída por pipe chega em blocos com segundos de atraso) e pelo
 V4L2 com inotify em `/dev/video90` (open/close) seguido de uma varredura de `/proc` por outros processos com

@@ -1,0 +1,9 @@
+--- a/spa/plugins/v4l2/v4l2-udev.c
++++ b/spa/plugins/v4l2/v4l2-udev.c
+@@ -32,7 +32,9 @@
+ 
+-#define MAX_DEVICES	64
++/* NUC M15: o IPU6 cria 64 nos /dev/videoN brutos e lotava o vetor, derrubando
++ * loopbacks e webcams USB (ver webcam/ no repositorio nuc-m15-linux). */
++#define MAX_DEVICES	256
+ 
