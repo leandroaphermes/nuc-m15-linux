@@ -334,6 +334,13 @@ class Controller:
 
     def run(self):
         Gst.init(None)
+        # a pasta de estado existe sempre que o servico roda (o nucbar-events usa "pasta existe" para confiar em
+        # "active"); um "active" que sobrou de um travamento anterior e apagado
+        os.makedirs(STATE_DIR, exist_ok=True)
+        try:
+            os.unlink(STATE_FILE)
+        except OSError:
+            pass
         self.start_provider()
         self.start_inotify()
         GLib.timeout_add(1500, self.start_monitor)

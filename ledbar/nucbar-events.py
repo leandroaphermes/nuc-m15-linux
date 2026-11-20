@@ -62,7 +62,7 @@ CAM_STATE = os.path.join(os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getui
 def camera_in_use(node, device):
     """True se algum app consome a webcam. Caminho rapido: o servico ipu6-webcam (sob demanda) mantem
     $XDG_RUNTIME_DIR/ipu6-webcam/active enquanto sensor+ISP estao ligados. Sem esse servico, consulta o no
-    PipeWire (`node` em estado running) e V4L2 (processo alem da ponte icamerasrc com `device` aberto).
+    PipeWire (`node` em estado running) e V4L2 (processo alem da ponte/provedor com `device` aberto).
     None se nenhuma consulta funcionou."""
     if os.path.isdir(CAM_STATE):
         return os.path.exists(os.path.join(CAM_STATE, "active"))
@@ -91,7 +91,9 @@ def camera_in_use(node, device):
                         continue
                 except OSError:
                     continue
-                if b"icamerasrc" not in read(f"/proc/{pid}/cmdline", "").encode(errors="replace"):
+                cmd = read(f"/proc/{pid}/cmdline", "").encode(errors="replace")
+                # a ponte antiga (icamerasrc) e o provedor sob demanda mantem o loopback aberto sem ser consumidores
+                if b"icamerasrc" not in cmd and b"ipu6-webcam-ondemand" not in cmd:
                     return True
                 break
     except OSError:
