@@ -96,6 +96,22 @@ def interp(pts, t):
             return d0 + (d1 - d0) * (t - t0) / (t1 - t0)
     return pts[-1][1]
 
+def decide(last_duty, target_up, target_down, deadband, max_step_down):
+    """Proximo duty. Sobe na hora para target_up (curva na temperatura atual) se passar do deadband.
+    Desce rumo a target_down, que e a curva avaliada em (temperatura suavizada + histerese): a rotacao so cai
+    quando a CPU esfriou 'hyst' graus alem do ponto da curva, no maximo max_step_down por iteracao. Como o alvo
+    de descida depende so da temperatura (e nao de uma referencia gravada na ultima mudanca), o duty sempre
+    converge para a curva quando a temperatura estabiliza."""
+    if last_duty is None:
+        return target_up
+    if target_up >= last_duty + deadband:
+        return target_up
+    if target_down <= last_duty - deadband:
+        return max(target_down, last_duty - max_step_down)
+    if target_down < last_duty and target_down <= 0:
+        return 0.0  # ultimo degrau ate parar, mesmo menor que o deadband
+    return last_duty
+
 def read_int(path):
     with open(path) as f:
         return int(f.read().strip())
@@ -156,7 +172,6 @@ def main():
     print(f"nuc-fan-curve: sensor={temp_path} cooling={cdev} (max_state={max_state}) imok={imok} curva={pts} "
           f"histerese={hyst}C intervalo={interval}s", flush=True)
     last_duty = None
-    last_temp_for_down = None
     smooth = None
     sd_notify("READY=1")
     try:
@@ -178,22 +193,10 @@ def main():
                 target_up = max(target, interp(pts, t))
             else:
                 target_up = target
-            if last_duty is None:
-                duty = target_up
-            elif target_up >= last_duty + deadband:
-                duty = target_up                           # subida
-            else:
-                # descida: so apos a temperatura suavizada cair 'hyst' graus abaixo do ponto que
-                # justificou o duty atual, e no maximo max_step_down por iteracao
-                if (last_temp_for_down is None or smooth <= last_temp_for_down - hyst) \
-                        and target <= last_duty - deadband:
-                    duty = max(target, last_duty - max_step_down)
-                else:
-                    duty = last_duty
+            duty = decide(last_duty, target_up, interp(pts, smooth + hyst), deadband, max_step_down)
             if duty != last_duty:
                 state = write_duty(duty)
                 last_duty = duty
-                last_temp_for_down = smooth if duty < (last_duty if last_duty is not None else duty) else t
                 if args.verbose or args.dry_run:
                     rpm = read_int(rpm_path) if rpm_path else -1
                     print(f"{time.strftime('%H:%M:%S')} temp={t:.1f}C (suav {smooth:.1f}) alvo={target_up:.0f}% duty={duty:.0f}% "

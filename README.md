@@ -162,10 +162,16 @@ sudo ./fan/instalar-fan.sh      # instala/atualiza e reinicia o serviço nuc-fan
 ./fan/status-fan.sh             # acompanha CPU, duty e RPM
 ```
 
-Curva padrão (`/etc/nuc-fan-curve.conf`): `45:0, 55:25, 65:40, 75:55, 85:75, 92:100` (°C:%),
+Curva padrão (`fan/nuc-fan-curve.conf`): `60:0, 65:25, 75:55, 85:75, 92:100` (°C:%),
 histerese 3 °C, suavização 0,25, banda morta 4 pontos, resposta imediata a saltos ≥ 8 °C ou acima de
-85 °C. Medido: 20% ≈ 1.950 RPM, 60% ≈ 4.270 RPM, 100% ≈ 5.750 RPM. Após editar a curva:
+85 °C. Medido: 20% ≈ 1.950 RPM, 60% ≈ 4.270 RPM, 100% ≈ 5.750 RPM. O instalador não sobrescreve
+`/etc/nuc-fan-curve.conf` se ele já existir; para aplicar a curva do repositório, copie o arquivo e rode
 `sudo systemctl restart nuc-fan-curve`.
+
+A histerese é aplicada na própria curva: ao descer, o alvo é a curva avaliada na temperatura suavizada
+mais 3 °C. Até 2026-11-27 a descida usava como referência a temperatura gravada na última mudança e a
+atualizava a cada degrau; com a temperatura estável a média nunca ficava 3 °C abaixo e a ventoinha travava
+no degrau em que estava (por exemplo 46% com a CPU a 39 °C).
 
 ## Barra de LED
 
