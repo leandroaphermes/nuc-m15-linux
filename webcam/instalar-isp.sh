@@ -65,7 +65,7 @@ install -m 755 ipu6-isys-ctl /usr/local/sbin/ipu6-isys-ctl
 echo "$U ALL=(root) NOPASSWD: /usr/local/sbin/ipu6-isys-ctl" > /etc/sudoers.d/ipu6-isys
 chmod 440 /etc/sudoers.d/ipu6-isys; visudo -cf /etc/sudoers.d/ipu6-isys
 
-echo "==> 6/6 WirePlumber: esconder a camera libcamera (RGB-IR sem ISP) para nao concorrer com o ISP"
+echo "==> 6/6 WirePlumber: esconder os nos brutos do IPU6, a camera libcamera (RGB-IR sem ISP) e o V4L2 duplicado"
 HOME_U=$(getent passwd "$U" | cut -d: -f6)
 install -d -o "$U" -g "$U" "$HOME_U/.config/wireplumber/wireplumber.conf.d"
 cat > "$HOME_U/.config/wireplumber/wireplumber.conf.d/51-ipu6-hide-libcamera.conf" <<'C'
@@ -77,6 +77,7 @@ monitor.libcamera.rules = [
 ]
 C
 chown "$U:$U" "$HOME_U/.config/wireplumber/wireplumber.conf.d/51-ipu6-hide-libcamera.conf"
+install -m 644 -o "$U" -g "$U" 50-ipu6-hide-raw-v4l2.conf "$HOME_U/.config/wireplumber/wireplumber.conf.d/50-ipu6-hide-raw-v4l2.conf"
 install -m 644 -o "$U" -g "$U" 52-ipu6-hide-loopback-v4l2.conf "$HOME_U/.config/wireplumber/wireplumber.conf.d/52-ipu6-hide-loopback-v4l2.conf"
 echo
 echo "Instalado. Como usuario ($U), rode:"
