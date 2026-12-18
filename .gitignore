@@ -25,3 +25,5 @@ __pycache__/
 Module.symvers
 modules.order
 .tmp_versions/
+# Configuracao local do Claude Code (permissoes desta maquina)
+.claude/

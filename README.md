@@ -45,9 +45,9 @@ ledbar/70-nuc-ledbar.rules  udev: acesso ao hidraw sem root
 ledbar/instalar-ledbar.sh instala o comando nucbar, a regra udev e o serviço de eventos
 ledbar/nucbar-events.py   serviço de usuário: espelha eventos do sistema nos efeitos da barra
 ledbar/nucbar-events.conf regras (instalado em /etc/nucbar-events.conf; ~/.config sobrescreve)
-ledbar/*.py (testar-*, mapear-*, varrer-*, classificar-*)  scripts de engenharia reversa; efeitos.txt = observações
+ledbar/efeitos.txt, comandos.txt  anotações da engenharia reversa do firmware da barra
 
-acpi/                     dump das tabelas ACPI (DSDT/SSDTs descompilados) usado na análise
+acpi/                     (local, não versionado) dump das tabelas ACPI usado na análise
 ```
 
 `webcam/src` e `webcam/stage` são gerados por `construir-isp.sh` (fontes e staging, ~160 MB) e podem
@@ -224,8 +224,27 @@ relatórios de saída precisam de um byte zero inicial que o hidraw descarta com
 
 O `.gitignore` exclui: `acpi/` (o dump inclui a tabela MSDM, que contém a chave OEM do Windows desta
 máquina), `webcam/src/` e `webcam/stage/` (fontes e binários proprietários da Intel, regerados pelo
-`construir-isp.sh`), as capturas de teste da webcam e artefatos de build. Os fontes versionados de
-terceiros são GPL-2.0 (`ipu-bridge.c` do kernel, `ov01a1s.c` e PSYS da Intel) e CC0/GPL (`ithc-linux`).
+`construir-isp.sh`), as capturas de teste da webcam e artefatos de build.
+
+Os scripts usados na engenharia reversa da barra de LED (varreduras de comandos e efeitos, testes de cor,
+recuperação após o `0x12`) foram retirados da árvore porque enviam comandos que podem deixar a barra apagada
+até desligar o notebook. Eles continuam no histórico do git (por exemplo `git show 3c97b15:ledbar/varrer-efeitos.py`).
+
+## Licença
+
+O código deste repositório (scripts, serviços, regras e documentação) é distribuído sob a GPL-2.0; o texto
+está em `LICENSE`. Os fontes de terceiros versionados mantêm a licença e os créditos originais:
+
+| Pasta | Origem | Licença |
+|---|---|---|
+| `ithc-linux/` | github.com/quo/ithc-linux | GPL-2.0 OR BSD-2-Clause |
+| `webcam/ipu-bridge-ovti01af/` | `drivers/media/pci/intel/ipu-bridge.c` do kernel Ubuntu | GPL-2.0 |
+| `webcam/ov01a1s-ovti01af/` | `ov01a1s.c` de github.com/intel/ipu6-drivers | GPL-2.0 |
+| `webcam/intel-ipu6-psys/` | módulo PSYS de github.com/intel/ipu6-drivers | GPL-2.0 |
+| `webcam/spa-v4l2-max-devices.patch` | modificação de um arquivo do PipeWire | MIT (a do PipeWire) |
+
+As bibliotecas proprietárias `ipu6-camera-bins` da Intel não são redistribuídas: o `construir-isp.sh`
+as baixa do repositório oficial na máquina de quem instala.
 
 ## Fontes
 
